@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Statistics</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 1rem 0;
+    }
+    .stat {
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .stat-label {
+      font-size: 0.9rem;
+      opacity: 0.8;
+    }
+    .stat-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+    }
+    #category-stats {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.5rem;
+    }
+    #category-stats th,
+    #category-stats td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid #d0d7de;
+    }
+    #category-stats td:last-child,
+    #category-stats th:last-child {
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Task Statistics</h1>
+      <p>Implemented by student ID: <strong id="contributor-student-id">72011</strong></p>
+      <p><a href="index.html">Back to Task Manager</a></p>
+    </header>
+
+    <button type="button" id="refresh-statistics">Refresh Statistics</button>
+    <p id="stats-status" role="status" aria-live="polite"></p>
+
+    <section aria-label="Task summary statistics" class="stats-grid">
+      <div class="stat">
+        <div class="stat-label">Total tasks</div>
+        <div class="stat-value" id="total-tasks">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Completed tasks</div>
+        <div class="stat-value" id="completed-tasks">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Incomplete tasks</div>
+        <div class="stat-value" id="incomplete-tasks">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Completed percentage</div>
+        <div class="stat-value" id="completed-percentage">0%</div>
+      </div>
+    </section>
+
+    <section aria-labelledby="per-category-heading">
+      <h2 id="per-category-heading">Tasks per category</h2>
+      <table id="category-stats">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Tasks</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let appConfig = null;
+
+    function buildHeaders() {
+      const key = appConfig.supabasePublishableKey;
+      return {
+        apikey: key,
+        Authorization: 'Bearer ' + key
+      };
+    }
+
+    async function fetchRest(path) {
+      const baseUrl = appConfig.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/';
+      const response = await fetch(baseUrl + path, { headers: buildHeaders() });
+      if (!response.ok) {
+        throw new Error('Request failed for ' + path + ' (HTTP ' + response.status + ')');
+      }
+      return response.json();
+    }
+
+    async function loadStatistics() {
+      const statusEl = document.getElementById('stats-status');
+      statusEl.textContent = 'Loading statistics...';
+
+      try {
+        if (!appConfig) {
+          const cfgRes = await fetch('config.json', { cache: 'no-store' });
+          if (!cfgRes.ok) {
+            throw new Error('Failed to load config.json');
+          }
+          appConfig = await cfgRes.json();
+        }
+
+        const tasksTable = appConfig.tableName || 'tasks';
+        const [tasks, categories] = await Promise.all([
+          fetchRest(tasksTable + '?select=id,completed,category_id'),
+          fetchRest('categories?select=id,name&order=name.asc')
+        ]);
+
+        const total = tasks.length;
+        const completed = tasks.filter(task => Boolean(task.completed)).length;
+        const incomplete = total - completed;
+        const percentage = total === 0 ? 0 : Math.round((completed / total) * 1000) / 10;
+
+        document.getElementById('total-tasks').textContent = total;
+        document.getElementById('completed-tasks').textContent = completed;
+        document.getElementById('incomplete-tasks').textContent = incomplete;
+        document.getElementById('completed-percentage').textContent = percentage + '%';
+
+        const categoryCounts = new Map(categories.map(cat => [String(cat.id), 0]));
+        let uncategorized = 0;
+
+        for (const task of tasks) {
+          if (task.category_id === null || task.category_id === undefined) {
+            uncategorized += 1;
+          } else {
+            const catKey = String(task.category_id);
+            categoryCounts.set(catKey, (categoryCounts.get(catKey) || 0) + 1);
+          }
+        }
+
+        const rows = categories.map(cat => [cat.name, categoryCounts.get(String(cat.id)) || 0]);
+        if (uncategorized > 0) {
+          rows.push(['Uncategorized', uncategorized]);
+        }
+
+        const tbody = document.querySelector('#category-stats tbody');
+        tbody.innerHTML = '';
+
+        for (const [name, count] of rows) {
+          const tr = document.createElement('tr');
+          const tdName = document.createElement('td');
+          const tdCount = document.createElement('td');
+          tdName.textContent = name;
+          tdCount.textContent = count;
+          tr.append(tdName, tdCount);
+          tbody.appendChild(tr);
+        }
+
+        statusEl.textContent = 'Updated at ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    document.getElementById('refresh-statistics').addEventListener('click', loadStatistics);
+    loadStatistics();
+  </script>
+</body>
+</html>
