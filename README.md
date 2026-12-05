@@ -128,5 +128,9 @@ Example response of `GET /tasks?select=*,categories(name)`:
 
 ## Team collaboration
 
-- Pull Request from my teammate (statistics page) merged into this repository: _link_
-- Pull Request I made to my teammate's repository: _link_
+Teammate: student **72011** ([vistula-team-project-72011](https://github.com/vistula-team-project-72011)).
+
+| Merged Pull Request | Description |
+|---|---|
+| [vistula-team-project-73799/vistula-task-manager-extended#1](https://github.com/vistula-team-project-73799/vistula-task-manager-extended/pull/1) | Teammate (72011) added `statistics.html` to this repository; reviewed, tested and merged by me |
+| [vistula-team-project-72011/vistula-task-manager-extended#1](https://github.com/vistula-team-project-72011/vistula-task-manager-extended/pull/1) | I (73799) added the equivalent statistics page to my teammate's repository ([live](https://vistula-team-project-72011.github.io/vistula-task-manager-extended/statistics.html)) |
