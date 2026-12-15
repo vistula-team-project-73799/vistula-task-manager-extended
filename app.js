@@ -13,6 +13,11 @@ const filterStatus = document.getElementById('filter-status');
 const categoryForm = document.getElementById('category-form');
 const categoryNameInput = document.getElementById('category-name');
 const categoryList = document.getElementById('category-list');
+const studentSelect = document.getElementById('task-student');
+const filterStudent = document.getElementById('filter-student');
+const studentForm = document.getElementById('student-form');
+const studentNameInput = document.getElementById('student-name');
+const studentList = document.getElementById('student-list');
 
 function showStatus(text) {
   statusMsg.textContent = text;
@@ -75,15 +80,67 @@ async function addCategory(name) {
   if (!res.ok) throw new Error('Could not add category (' + res.status + ')');
 }
 
+// ---------- Students ----------
+
+// GET /students?select=*
+async function loadStudents() {
+  const res = await fetch(apiUrl('students', '?select=*&order=name.asc'), { headers: headers() });
+  if (!res.ok) throw new Error('Could not load students (' + res.status + ')');
+  const students = await res.json();
+  renderStudents(students);
+}
+
+function renderStudents(students) {
+  const selectedFilter = filterStudent.value;
+  const selectedTaskStudent = studentSelect.value;
+
+  studentSelect.innerHTML = '';
+  filterStudent.innerHTML = '';
+  studentList.innerHTML = '';
+
+  // a task does not have to be assigned: value '' means "nobody"
+  studentSelect.append(new Option('Not assigned', ''));
+  filterStudent.append(new Option('All', 'all'));
+  filterStudent.append(new Option('Not assigned', 'none'));
+
+  students.forEach(function (student) {
+    studentSelect.append(new Option(student.name, student.id));
+    filterStudent.append(new Option(student.name, student.id));
+
+    const li = document.createElement('li');
+    li.textContent = student.name;
+    studentList.appendChild(li);
+  });
+
+  if (selectedFilter) filterStudent.value = selectedFilter;
+  if (selectedTaskStudent) studentSelect.value = selectedTaskStudent;
+}
+
+// POST /students
+async function addStudent(name) {
+  const res = await fetch(apiUrl('students', ''), {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ name: name })
+  });
+  if (!res.ok) throw new Error('Could not add student (' + res.status + ')');
+}
+
 // ---------- Tasks ----------
 
 // Builds the query for GET /tasks from the two filters, e.g.
 // ?select=*,categories(name)&order=id.asc&category_id=eq.1&completed=eq.false
 function tasksQuery() {
   // categories(name) = also return the category name, through the category_id foreign key
-  let query = '?select=*,categories(name)&order=id.asc';
+  // students(name) = also return the assigned student's name, through student_id
+  let query = '?select=*,categories(name),students(name)&order=id.asc';
   if (filterCategory.value !== 'all') {
     query += '&category_id=eq.' + filterCategory.value;
+  }
+  if (filterStudent.value === 'none') {
+    query += '&student_id=is.null'; // tasks nobody is assigned to
+  } else if (filterStudent.value !== 'all') {
+    query += '&student_id=eq.' + filterStudent.value;
   }
   if (filterStatus.value !== 'all') {
     query += '&completed=eq.' + filterStatus.value; // 'true' or 'false'
@@ -126,6 +183,11 @@ function renderTasks(tasks) {
     category.className = 'task-category';
     category.textContent = task.categories ? task.categories.name : 'No category';
 
+    // task.students is the embedded student: { name: "Anna" }, or null
+    const assignee = document.createElement('p');
+    assignee.className = 'task-assignee';
+    assignee.textContent = 'Assigned to: ' + (task.students ? task.students.name : 'nobody');
+
     const desc = document.createElement('p');
     desc.className = 'task-description';
     desc.textContent = task.description || '';
@@ -155,17 +217,17 @@ function renderTasks(tasks) {
       deleteTask(task.id);
     });
 
-    item.append(title, category, desc, status, toggleBtn, editBtn, deleteBtn);
+    item.append(title, category, assignee, desc, status, toggleBtn, editBtn, deleteBtn);
     taskList.appendChild(item);
   });
 }
 
 // POST new task
-async function addTask(title, description, categoryId) {
+async function addTask(title, description, categoryId, studentId) {
   const res = await fetch(apiUrl('tasks', ''), {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ title: title, description: description, completed: false, category_id: categoryId })
+    body: JSON.stringify({ title: title, description: description, completed: false, category_id: categoryId, student_id: studentId })
   });
   if (!res.ok) throw new Error('Could not add task (' + res.status + ')');
 }
@@ -210,6 +272,7 @@ function startEdit(task) {
   titleInput.value = task.title;
   descInput.value = task.description || '';
   categorySelect.value = task.category_id; // select the task's current category
+  studentSelect.value = task.student_id || ''; // '' = Not assigned
   submitBtn.textContent = 'Save changes';
   titleInput.focus();
 }
@@ -225,6 +288,8 @@ form.addEventListener('submit', async function (e) {
   const title = titleInput.value.trim();
   const description = descInput.value.trim();
   const categoryId = Number(categorySelect.value);
+  // '' (Not assigned) must be sent as null, otherwise the database gets an empty string
+  const studentId = studentSelect.value === '' ? null : Number(studentSelect.value);
 
   if (title === '') {
     showStatus('Title is required.');
@@ -237,9 +302,9 @@ form.addEventListener('submit', async function (e) {
 
   try {
     if (editingId === null) {
-      await addTask(title, description, categoryId);
+      await addTask(title, description, categoryId, studentId);
     } else {
-      await updateTask(editingId, { title: title, description: description, category_id: categoryId });
+      await updateTask(editingId, { title: title, description: description, category_id: categoryId, student_id: studentId });
     }
     showStatus('');
     resetForm();
@@ -266,9 +331,27 @@ categoryForm.addEventListener('submit', async function (e) {
   }
 });
 
+studentForm.addEventListener('submit', async function (e) {
+  e.preventDefault();
+  const name = studentNameInput.value.trim();
+  if (name === '') {
+    showStatus('Student name is required.');
+    return;
+  }
+  try {
+    await addStudent(name);
+    studentForm.reset();
+    showStatus('');
+    await loadStudents();
+  } catch (err) {
+    showStatus('Error: ' + err.message);
+  }
+});
+
 // changing a filter reloads the tasks with a new query
 filterCategory.addEventListener('change', loadTasks);
 filterStatus.addEventListener('change', loadTasks);
+filterStudent.addEventListener('change', loadTasks);
 
 // load config.json first, then categories, then tasks
 async function init() {
@@ -280,6 +363,7 @@ async function init() {
       throw new Error('Put your Supabase URL and publishable key in config.json');
     }
     await loadCategories();
+    await loadStudents();
     loadTasks();
   } catch (err) {
     showStatus('Error: ' + err.message);

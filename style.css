@@ -39,3 +39,4 @@ button:hover { opacity: 0.85; }
 
 /* Link */
 #statistics-link { color: #3b5bdb; font-weight: bold; }
+.task-assignee { font-style: italic; }

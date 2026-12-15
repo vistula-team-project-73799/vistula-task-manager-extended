@@ -16,12 +16,16 @@
     <input type="text" id="task-title" placeholder="Task title" required>
     <input type="text" id="task-description" placeholder="Description">
     <select id="task-category" required></select>
+    <select id="task-student"></select>
     <button type="submit" id="task-submit">Add task</button>
   </form>
 
   <div id="filters">
     <label>Category
       <select id="filter-category"></select>
+    </label>
+    <label>Student
+      <select id="filter-student"></select>
     </label>
     <label>Status
       <select id="filter-status">
@@ -42,6 +46,13 @@
     <button type="submit">Add category</button>
   </form>
   <ul id="category-list"></ul>
+
+  <h2>Students</h2>
+  <form id="student-form">
+    <input type="text" id="student-name" placeholder="New student" required>
+    <button type="submit">Add student</button>
+  </form>
+  <ul id="student-list"></ul>
 
   <script src="app.js"></script>
 </body>
