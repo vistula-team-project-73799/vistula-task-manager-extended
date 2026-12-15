@@ -57,3 +57,19 @@ insert into tasks (title, description, completed, category_id) values
 -- Number of tasks per category:
 --   select c.name, count(t.id) from categories c
 --   left join tasks t on t.category_id = c.id group by c.name;
+
+-- ---------- Students: assign a task to a student ----------
+-- one student can have many tasks; a task has at most one student (student_id may be null)
+create table students (
+  id bigint generated always as identity primary key,
+  name text not null
+);
+
+alter table tasks add column student_id bigint references students(id) on delete set null;
+
+alter table students enable row level security;
+create policy "anon read students"   on students for select to anon using (true);
+create policy "anon insert students" on students for insert to anon with check (true);
+grant select, insert on students to anon;
+
+insert into students (name) values ('Anna'), ('Piotr'), ('Maria');
